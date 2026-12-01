@@ -1,0 +1,16 @@
+{
+  "name": "マイメモ",
+  "short_name": "マイメモ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f2f4f7",
+  "theme_color": "#ffffff",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f4dd.png",
+      "sizes": "72x72",
+      "type": "image/png"
+    }
+  ]
+}
