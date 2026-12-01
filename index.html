@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>マイメモ</title>
   <link rel="manifest" href="manifest.json" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="マイメモ" />
@@ -31,8 +32,8 @@
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
-      display: flex; align-items: center; gap: 8px;
+      padding: calc(10px + env(safe-area-inset-top)) 10px 10px;
+      display: flex; align-items: center; gap: 6px;
       flex-shrink: 0;
     }
     .search-box {
@@ -47,8 +48,15 @@
       border: none; background: transparent; cursor: pointer;
       font-size: 20px; padding: 6px; border-radius: 8px;
       display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
     }
     .icon-btn:active { background: var(--bg); }
+    .report-btn {
+      border: none; background: #eef6ff; color: var(--primary);
+      font-size: 13px; font-weight: 600; padding: 7px 10px;
+      border-radius: 8px; cursor: pointer; flex-shrink: 0;
+    }
+    .report-btn:active { opacity: 0.7; }
 
     /* チャット一覧 */
     main {
@@ -69,7 +77,7 @@
       font-size: 15px;
     }
     .memo-card img {
-      max-width: 100%; border-radius: 8px; margin-bottom: 8px; display: block;
+      max-width: 100%; border-radius: 8px; margin-bottom: 6px; display: block;
     }
     .memo-meta {
       display: flex; justify-content: flex-end; align-items: center; gap: 6px;
@@ -86,8 +94,8 @@
     /* 下部入力エリア */
     footer {
       background: var(--surface); border-top: 1px solid var(--border);
-      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-      display: flex; align-items: flex-end; gap: 6px; flex-shrink: 0;
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+      display: flex; align-items: flex-end; gap: 4px; flex-shrink: 0;
     }
     textarea {
       flex: 1; resize: none; border: 1px solid var(--border);
@@ -110,6 +118,38 @@
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.1); }
     }
+
+    /* 日報モーダル */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border-radius: 16px;
+      width: 100%; max-width: 520px; max-height: 82dvh;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+    .modal-header {
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      font-weight: 700; font-size: 16px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .modal-body {
+      padding: 14px 16px; overflow-y: auto; flex: 1;
+      white-space: pre-wrap; line-height: 1.6; font-size: 14px;
+    }
+    .modal-footer {
+      padding: 12px 16px; border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end; gap: 8px;
+    }
+    .btn {
+      border: none; border-radius: 8px; padding: 9px 14px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: var(--bg); color: var(--text); }
   </style>
 </head>
 <body>
@@ -117,8 +157,9 @@
   <header>
     <div class="search-box">
       <span style="margin-right:6px;">🔍</span>
-      <input id="searchInput" type="search" placeholder="メモ・音声・OCRを一括検索..." />
+      <input id="searchInput" type="search" placeholder="メモ・音声・OCRを検索..." />
     </div>
+    <button id="reportBtn" class="report-btn" title="今日の日報を作成">📝日報</button>
     <button id="reloadBtn" class="icon-btn" title="再読み込み">🔄</button>
   </header>
 
@@ -127,12 +168,28 @@
   </main>
 
   <footer>
-    <input id="cameraInput" type="file" accept="image/*" hidden />
-    <button id="cameraBtn" class="icon-btn" title="写真OCR">📷</button>
+    <input id="imageInput" type="file" accept="image/*" hidden />
+    <button id="photoOnlyBtn" class="icon-btn" title="写真のみ貼り付け">🖼️</button>
+    <button id="ocrBtn" class="icon-btn" title="写真OCR（文字起こし）">📷</button>
     <button id="micBtn" class="icon-btn" title="音声入力">🎤</button>
     <textarea id="memoInput" rows="1" placeholder="メモを入力..."></textarea>
     <button id="sendBtn" class="send-btn" title="送信">➤</button>
   </footer>
+
+  <!-- 日報表示モーダル -->
+  <div id="reportModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="reportTitle">📝 今日の日報</span>
+        <button id="closeModalX" class="icon-btn" style="font-size:16px;">✕</button>
+      </div>
+      <div id="reportBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button id="copyReportBtn" class="btn btn-primary">📋 コピー</button>
+        <button id="closeModalBtn" class="btn btn-secondary">閉じる</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     // =========================================================
@@ -147,15 +204,14 @@
         if (json.status !== 'ok') throw new Error(json.message || '取得エラー');
         return json.data || [];
       },
-      async saveMemo(payload) {
-        // GASのCORSプリフライト回避のため text/plain で送信
+      async post(payload) {
         const res = await fetch(GAS_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
         const json = await res.json();
-        if (json.status !== 'ok') throw new Error(json.message || '保存エラー');
+        if (json.status !== 'ok') throw new Error(json.message || '通信エラー');
         return json.data;
       }
     };
@@ -167,17 +223,25 @@
     let isRecording = false;
     let recognition = null;
     let currentInputType = 'text';
+    let pendingUseOcr = false;
 
     const memoListEl = document.getElementById('memoList');
     const memoInputEl = document.getElementById('memoInput');
     const searchInputEl = document.getElementById('searchInput');
     const sendBtn = document.getElementById('sendBtn');
     const micBtn = document.getElementById('micBtn');
-    const cameraBtn = document.getElementById('cameraBtn');
-    const cameraInput = document.getElementById('cameraInput');
+    const photoOnlyBtn = document.getElementById('photoOnlyBtn');
+    const ocrBtn = document.getElementById('ocrBtn');
+    const imageInput = document.getElementById('imageInput');
     const reloadBtn = document.getElementById('reloadBtn');
+    const reportBtn = document.getElementById('reportBtn');
+    const reportModal = document.getElementById('reportModal');
+    const reportTitle = document.getElementById('reportTitle');
+    const reportBody = document.getElementById('reportBody');
+    const copyReportBtn = document.getElementById('copyReportBtn');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const closeModalX = document.getElementById('closeModalX');
 
-    // 初期読み込み
     loadMemos();
 
     async function loadMemos() {
@@ -191,7 +255,6 @@
       }
     }
 
-    // 描画＆一括検索フィルタ
     function renderMemos(keyword = '') {
       const q = keyword.trim().toLowerCase();
       const filtered = q
@@ -229,13 +292,16 @@
           card.appendChild(img);
         }
 
-        const textNode = document.createElement('div');
-        textNode.textContent = memo.content || '';
-        card.appendChild(textNode);
+        if (memo.content) {
+          const textNode = document.createElement('div');
+          textNode.textContent = memo.content;
+          card.appendChild(textNode);
+        }
 
         const meta = document.createElement('div');
         meta.className = 'memo-meta';
-        const typeLabel = memo.type === 'voice' ? '🎤 音声' : memo.type === 'image' ? '📷 OCR' : '📝 テキスト';
+        const typeMap = { voice: '🎤 音声', image: '📷 OCR', photo: '🖼️ 写真', text: '📝 テキスト' };
+        const typeLabel = typeMap[memo.type] || '📝 メモ';
         meta.innerHTML = `<span class="badge">${typeLabel}</span><span>${timeStr}</span>`;
         card.appendChild(meta);
 
@@ -257,7 +323,7 @@
       autoResizeTextarea();
 
       try {
-        const saved = await API.saveMemo({ type: currentInputType, content: text });
+        const saved = await API.post({ type: currentInputType, content: text });
         allMemos.push(saved);
         currentInputType = 'text';
         renderMemos(searchInputEl.value);
@@ -270,12 +336,20 @@
       }
     }
 
-    // カメラ撮影・画像選択 → リサイズしてOCR送信
-    cameraBtn.addEventListener('click', () => cameraInput.click());
-    cameraInput.addEventListener('change', async (e) => {
+    // 写真のみ（🖼️）と 写真OCR（📷）の切り替え
+    photoOnlyBtn.addEventListener('click', () => {
+      pendingUseOcr = false;
+      imageInput.click();
+    });
+    ocrBtn.addEventListener('click', () => {
+      pendingUseOcr = true;
+      imageInput.click();
+    });
+
+    imageInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      cameraInput.value = '';
+      imageInput.value = '';
 
       const caption = memoInputEl.value.trim();
       memoInputEl.value = '';
@@ -283,14 +357,17 @@
 
       const loadingEl = document.createElement('div');
       loadingEl.className = 'status-bar';
-      loadingEl.textContent = '📷 画像アップロード＆OCR解析中...';
+      loadingEl.textContent = pendingUseOcr
+        ? '📷 画像アップロード＆OCR解析中...'
+        : '🖼️ 写真をアップロード中...';
       memoListEl.appendChild(loadingEl);
       scrollToBottom();
 
       try {
         const base64 = await resizeImageToBase64(file, 1280, 0.75);
-        const saved = await API.saveMemo({
+        const saved = await API.post({
           type: 'image',
+          useOcr: pendingUseOcr,
           content: caption,
           imageBase64: base64,
           mimeType: 'image/jpeg'
@@ -300,11 +377,10 @@
         scrollToBottom();
       } catch (err) {
         loadingEl.remove();
-        alert('画像OCRに失敗しました: ' + err.message);
+        alert('画像処理に失敗しました: ' + err.message);
       }
     });
 
-    // 画像リサイズ関数（iPhoneの高解像度写真を軽量化）
     function resizeImageToBase64(file, maxWidth, quality) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -317,8 +393,7 @@
             canvas.height = img.height * scale;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            const dataUrl = canvas.toDataURL('image/jpeg', quality);
-            resolve(dataUrl.split(',')[1]); // Base64本体のみ返す
+            resolve(canvas.toDataURL('image/jpeg', quality).split(',')[1]);
           };
           img.onerror = reject;
           img.src = ev.target.result;
@@ -328,7 +403,42 @@
       });
     }
 
-    // 音声リアルタイム文字起こし（Web Speech API）
+    // 日報生成
+    reportBtn.addEventListener('click', async () => {
+      reportTitle.textContent = '📝 今日の日報';
+      reportBody.textContent = '今日のメモから日報を作成しています...';
+      copyReportBtn.style.display = 'none';
+      reportModal.classList.add('open');
+
+      try {
+        const report = await API.post({ action: 'generate_report' });
+        reportTitle.textContent = `📝 日報（${report.date}）`;
+        reportBody.textContent = report.content;
+        copyReportBtn.style.display = 'inline-block';
+      } catch (err) {
+        reportBody.textContent = '日報の作成に失敗しました:\n' + err.message;
+      }
+    });
+
+    copyReportBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(reportBody.textContent);
+        const original = copyReportBtn.textContent;
+        copyReportBtn.textContent = '✅ コピーしました';
+        setTimeout(() => copyReportBtn.textContent = original, 1500);
+      } catch (err) {
+        alert('コピーに失敗しました');
+      }
+    });
+
+    const closeModal = () => reportModal.classList.remove('open');
+    closeModalBtn.addEventListener('click', closeModal);
+    closeModalX.addEventListener('click', closeModal);
+    reportModal.addEventListener('click', (e) => {
+      if (e.target === reportModal) closeModal();
+    });
+
+    // 音声リアルタイム文字起こし
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     micBtn.addEventListener('click', () => {
       if (!SpeechRecognition) {
@@ -360,9 +470,7 @@
         memoInputEl.value = baseText + transcript;
         autoResizeTextarea();
       };
-      recognition.onerror = (event) => {
-        alert('音声認識エラー: ' + event.error);
-      };
+      recognition.onerror = (event) => alert('音声認識エラー: ' + event.error);
       recognition.onend = () => {
         isRecording = false;
         micBtn.classList.remove('recording');
@@ -371,7 +479,6 @@
       recognition.start();
     });
 
-    // UIイベント
     sendBtn.addEventListener('click', handleSendText);
     reloadBtn.addEventListener('click', loadMemos);
     searchInputEl.addEventListener('input', (e) => renderMemos(e.target.value));
