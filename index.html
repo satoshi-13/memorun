@@ -143,17 +143,17 @@
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.45);
       display: none; align-items: center; justify-content: center;
-      padding: 16px; z-index: 100;
+      padding: 12px; z-index: 100;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
       background: var(--surface); border-radius: 16px;
-      width: 100%; max-width: 540px; max-height: 86dvh;
+      width: 100%; max-width: 560px; max-height: 90dvh;
       display: flex; flex-direction: column; overflow: hidden;
       box-shadow: 0 10px 30px rgba(0,0,0,0.2);
     }
     .modal-header {
-      padding: 14px 16px; border-bottom: 1px solid var(--border);
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
       font-weight: 700; font-size: 16px; display: flex; justify-content: space-between; align-items: center;
     }
     .modal-body {
@@ -161,7 +161,7 @@
       line-height: 1.6; font-size: 14px;
     }
     .modal-footer {
-      padding: 12px 16px; border-top: 1px solid var(--border);
+      padding: 10px 16px; border-top: 1px solid var(--border);
       display: flex; justify-content: flex-end; gap: 8px;
     }
     .btn {
@@ -172,15 +172,67 @@
     .btn-secondary { background: var(--bg); color: var(--text); }
     .btn-outline {
       background: #eef6ff; color: var(--primary);
-      border: 1px solid #bfdbfe; width: 100%; margin-top: 12px;
+      border: 1px solid #bfdbfe; width: 100%; margin-top: 10px;
     }
     .btn-sm { padding: 5px 10px; font-size: 12px; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-    /* 日報カード */
-    .report-toolbar {
-      display: flex; gap: 8px; margin-bottom: 14px; align-items: center;
+    /* タブ */
+    .tabs {
+      display: flex; border-bottom: 1px solid var(--border);
+      background: #fafafa; flex-shrink: 0;
     }
+    .tab-btn {
+      flex: 1; border: none; background: transparent; padding: 11px 8px;
+      font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); background: #fff; }
+
+    /* カレンダー */
+    .cal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px; font-weight: 700; font-size: 15px;
+    }
+    .cal-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+      text-align: center; margin-bottom: 14px;
+    }
+    .cal-dow { font-size: 11px; color: var(--muted); padding: 4px 0; font-weight: 600; }
+    .cal-day {
+      padding: 6px 2px; border-radius: 10px; cursor: pointer;
+      font-size: 13px; display: flex; flex-direction: column; align-items: center;
+      border: 1px solid transparent; min-height: 40px; justify-content: center;
+    }
+    .cal-day:hover { background: var(--bg); }
+    .cal-day.today { border-color: var(--primary); font-weight: 700; }
+    .cal-day.selected { background: var(--primary); color: #fff; font-weight: 700; }
+    .cal-day.empty { cursor: default; }
+    .cal-dots { display: flex; gap: 2px; margin-top: 2px; height: 5px; }
+    .dot { width: 5px; height: 5px; border-radius: 50%; }
+    .dot-report { background: var(--primary); }
+    .dot-memo { background: #9ca3af; }
+    .cal-day.selected .dot-report { background: #fff; }
+    .cal-day.selected .dot-memo { background: rgba(255,255,255,0.65); }
+
+    /* 日報・写真詳細エリア */
+    .day-detail {
+      border-top: 1px solid var(--border); padding-top: 12px;
+    }
+    .day-detail-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px; font-weight: 700; font-size: 15px;
+    }
+    .photo-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      margin-bottom: 12px;
+    }
+    .photo-grid img {
+      width: 100%; aspect-ratio: 1 / 1; object-fit: cover;
+      border-radius: 8px; cursor: pointer; border: 1px solid var(--border);
+    }
+
+    /* 日報・月報カード */
     .report-card {
       border: 1px solid var(--border); border-radius: 12px;
       padding: 12px; margin-bottom: 12px; background: #fafafa;
@@ -191,6 +243,17 @@
     }
     .report-card-body {
       white-space: pre-wrap; font-size: 13.5px; color: var(--text);
+    }
+    .summary-box {
+      background: #f8fafc; border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; margin-bottom: 14px;
+    }
+    .date-range-row {
+      display: flex; gap: 6px; align-items: center; margin: 8px 0;
+    }
+    .date-range-row input[type="date"] {
+      flex: 1; padding: 7px 8px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 13px; font-family: inherit;
     }
 
     /* 設定フォーム */
@@ -214,7 +277,7 @@
       <span style="margin-right:6px;">🔍</span>
       <input id="searchInput" type="search" placeholder="メモ・音声・OCRを検索..." />
     </div>
-    <button id="reportBtn" class="report-btn" title="日報の作成・閲覧">📝日報</button>
+    <button id="reportBtn" class="report-btn" title="日報・月報・カレンダー">📝日報</button>
     <button id="settingsBtn" class="icon-btn" title="設定">⚙️</button>
   </header>
 
@@ -233,21 +296,56 @@
 
   <div id="toast" class="toast"></div>
 
-  <!-- 日報の作成＆閲覧モーダル -->
+  <!-- 日報・カレンダー・月報モーダル -->
   <div id="reportModal" class="modal-backdrop">
     <div class="modal">
       <div class="modal-header">
-        <span>📝 日報（作成・履歴）</span>
+        <span>📝 日報・月報</span>
         <button class="icon-btn close-modal" data-target="reportModal" style="font-size:16px;">✕</button>
       </div>
-      <div class="modal-body">
-        <div class="report-toolbar">
-          <button id="createTodayReportBtn" class="btn btn-primary" style="flex:1;">✨ 今日の日報を作成</button>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="calendarTab">📅 カレンダー（日報・写真）</button>
+        <button class="tab-btn" data-tab="summaryTab">📊 月報・期間まとめ</button>
+      </div>
+
+      <!-- タブ1: カレンダー -->
+      <div id="calendarTab" class="modal-body">
+        <div class="cal-header">
+          <button id="prevMonthBtn" class="btn btn-secondary btn-sm">◀</button>
+          <span id="calMonthLabel"></span>
+          <button id="nextMonthBtn" class="btn btn-secondary btn-sm">▶</button>
         </div>
-        <div id="reportList">
+        <div class="cal-grid" id="calGrid"></div>
+        <div style="font-size:11px; color:var(--muted); text-align:right; margin-bottom:10px;">
+          <span style="color:var(--primary);">●</span> 日報あり <span style="color:#9ca3af;">●</span> メモあり
+        </div>
+        <div id="dayDetailArea" class="day-detail"></div>
+      </div>
+
+      <!-- タブ2: 月報・期間まとめ -->
+      <div id="summaryTab" class="modal-body" style="display:none;">
+        <div class="summary-box">
+          <div style="font-weight:700; font-size:13.5px; margin-bottom:6px;">🗓️ 1ヶ月の月報を作成</div>
+          <div class="date-range-row">
+            <input id="summaryMonthInput" type="month" style="flex:1; padding:7px 8px; border:1px solid var(--border); border-radius:8px; font-size:13px;" />
+            <button id="createMonthReportBtn" class="btn btn-primary btn-sm">✨ 月報を作成</button>
+          </div>
+
+          <div style="font-weight:700; font-size:13.5px; margin:12px 0 4px;">📆 期間を指定してまとめを作成</div>
+          <div class="date-range-row">
+            <input id="rangeStartInput" type="date" />
+            <span>〜</span>
+            <input id="rangeEndInput" type="date" />
+          </div>
+          <button id="createRangeReportBtn" class="btn btn-outline" style="margin-top:4px;">✨ 指定期間のまとめを作成</button>
+        </div>
+
+        <div style="font-weight:700; font-size:13.5px; margin-bottom:8px;">📚 作成した月報・期間まとめ一覧</div>
+        <div id="summaryList">
           <div class="status-bar">読み込み中...</div>
         </div>
       </div>
+
       <div class="modal-footer">
         <button class="btn btn-secondary close-modal" data-target="reportModal">閉じる</button>
       </div>
@@ -290,7 +388,7 @@
         <button id="copySyncLinkBtn" class="btn btn-outline">📱 スマホ用引き継ぎリンクをコピー</button>
         <button id="importSyncLinkBtn" class="btn btn-outline" style="margin-top:8px;">📥 引き継ぎリンクを貼り付けて設定</button>
         <div class="form-hint">
-          ※引き継ぎリンクをiPhoneのSafariで1回開くだけで、上の設定がすべて自動入力されます（APIキーを含むため他人には共有しないでください）。
+          ※iPhoneのホーム画面アプリで使う場合は、PCから送ったリンクをコピーし「📥 引き継ぎリンクを貼り付けて設定」から取り込んでください。
         </div>
       </div>
       <div class="modal-footer">
@@ -306,7 +404,7 @@
     }
 
     // =========================================================
-    // 設定管理 & 引き継ぎリンク読み込み
+    // 設定管理 & 引き継ぎリンク
     // =========================================================
     const CONFIG_KEY = 'mymemo_phase_b_config';
     function getConfig() {
@@ -323,23 +421,19 @@
       toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
     }
 
-    // URLの #setup=... から設定を自動インポート
     function checkImportFromHash() {
       if (!location.hash || !location.hash.startsWith('#setup=')) return false;
       try {
         const encoded = location.hash.slice('#setup='.length);
-        const jsonStr = decodeURIComponent(escape(atob(encoded)));
-        const imported = JSON.parse(jsonStr);
+        const imported = JSON.parse(decodeURIComponent(escape(atob(encoded))));
         if (imported.supabaseUrl && imported.supabaseKey) {
           saveConfig(imported);
-          // 取り込み完了後、アドレスバーからキー情報を即消去
           history.replaceState(null, '', location.pathname + location.search);
           showToast('✅ 設定を自動で引き継ぎました！');
           return true;
         }
       } catch (err) {
-        console.error('引き継ぎリンクの読み込み失敗:', err);
-        alert('引き継ぎリンクの読み込みに失敗しました。リンクが途中で切れていないか確認してください。');
+        alert('引き継ぎリンクの読み込みに失敗しました。');
       }
       return false;
     }
@@ -366,7 +460,7 @@
           .from('memos')
           .select('*')
           .order('created_at', { ascending: true })
-          .limit(500);
+          .limit(1000);
         if (error) throw error;
         return data || [];
       },
@@ -420,7 +514,7 @@
           .from('reports')
           .select('*')
           .order('created_at', { ascending: false })
-          .limit(60);
+          .limit(200);
         if (error) throw error;
         return data || [];
       },
@@ -464,6 +558,58 @@ ${memoText}`;
           .single();
         if (error) throw error;
         return data;
+      },
+
+      async generatePeriodSummary(label, startDateStr, endDateStr) {
+        if (!supabaseClient) throw new Error('Supabaseが未設定です。');
+
+        // 対象期間の日報を優先して集め、日報がない日はメモを補完
+        const dailyReports = allReports.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date >= startDateStr && r.date <= endDateStr);
+        const reportDates = new Set(dailyReports.map(r => r.date));
+
+        const fallbackMemos = allMemos.filter(m => {
+          if (m._pending) return false;
+          const d = formatDateYMD(new Date(m.created_at));
+          return d >= startDateStr && d <= endDateStr && !reportDates.has(d);
+        });
+
+        if (dailyReports.length === 0 && fallbackMemos.length === 0) {
+          throw new Error(`${startDateStr} 〜 ${endDateStr} の日報・メモがありません。`);
+        }
+
+        const chunks = [];
+        dailyReports
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .forEach(r => chunks.push(`=== ${r.date} の日報 ===\n${r.content}`));
+
+        if (fallbackMemos.length > 0) {
+          const memoLines = fallbackMemos.map(m => `[${formatDateYMD(new Date(m.created_at))}] ${m.content || '(写真のみ)'}`).join('\n');
+          chunks.push(`=== 日報未作成日のメモ ===\n${memoLines}`);
+        }
+
+        const prompt = `以下は ${startDateStr} 〜 ${endDateStr} の日報およびメモの記録です。これらを統合し、全体を振り返る「まとめレポート（月報・期間要約）」を作成してください。
+
+【出力フォーマット】
+■ この期間の主な成果・トピック
+（重要なものを3〜7項目で箇条書き）
+
+■ 気づき・改善点・学び
+（箇条書き）
+
+■ 今後の課題・次のアクション
+（箇条書き）
+
+【記録データ】
+${chunks.join('\n\n')}`;
+
+        const summaryContent = await callGemini([{ text: prompt }]);
+        const { data, error } = await supabaseClient
+          .from('reports')
+          .insert([{ date: label, content: summaryContent }])
+          .select()
+          .single();
+        if (error) throw error;
+        return data;
       }
     };
 
@@ -488,10 +634,16 @@ ${memoText}`;
     // UI ロジック
     // =========================================================
     let allMemos = [];
+    let allReports = [];
     let isRecording = false;
     let recognition = null;
     let currentInputType = 'text';
     let pendingUseOcr = false;
+
+    // カレンダー状態
+    let calYear = new Date().getFullYear();
+    let calMonth = new Date().getMonth(); // 0-11
+    let selectedDateStr = formatDateYMD(new Date());
 
     const memoListEl = document.getElementById('memoList');
     const memoInputEl = document.getElementById('memoInput');
@@ -505,11 +657,14 @@ ${memoText}`;
     const settingsBtn = document.getElementById('settingsBtn');
     const reportModal = document.getElementById('reportModal');
     const settingsModal = document.getElementById('settingsModal');
-    const reportListEl = document.getElementById('reportList');
-    const createTodayReportBtn = document.getElementById('createTodayReportBtn');
-    const copySyncLinkBtn = document.getElementById('copySyncLinkBtn');
 
-    // 起動処理（引き継ぎリンクがあれば優先して取り込む）
+    // 月報・期間入力の初期値セット
+    const now = new Date();
+    document.getElementById('summaryMonthInput').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const weekAgo = new Date(); weekAgo.setDate(now.getDate() - 6);
+    document.getElementById('rangeStartInput').value = formatDateYMD(weekAgo);
+    document.getElementById('rangeEndInput').value = formatDateYMD(now);
+
     checkImportFromHash();
     if (initSupabase()) {
       loadMemos();
@@ -633,6 +788,7 @@ ${memoText}`;
       memoListEl.scrollTop = memoListEl.scrollHeight;
     }
 
+    // 即時反映＋バックグラウンド保存
     function handleSendText() {
       const text = memoInputEl.value.trim();
       if (!text) return;
@@ -739,87 +895,267 @@ ${memoText}`;
     }
 
     // =========================================================
-    // 日報モーダル
+    // 日報・カレンダー・月報モーダル
     // =========================================================
-    reportBtn.addEventListener('click', () => {
-      reportModal.classList.add('open');
-      loadReports();
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('calendarTab').style.display = btn.dataset.tab === 'calendarTab' ? 'block' : 'none';
+        document.getElementById('summaryTab').style.display = btn.dataset.tab === 'summaryTab' ? 'block' : 'none';
+      });
     });
 
-    async function loadReports() {
-      reportListEl.innerHTML = '<div class="status-bar">日報を読み込み中...</div>';
+    reportBtn.addEventListener('click', async () => {
+      reportModal.classList.add('open');
+      await refreshReportsData();
+    });
+
+    async function refreshReportsData() {
       try {
-        const reports = await API.fetchReports();
-        if (reports.length === 0) {
-          reportListEl.innerHTML = '<div class="status-bar">まだ日報がありません。「今日の日報を作成」を押してみてください。</div>';
-          return;
-        }
-        reportListEl.innerHTML = '';
-        reports.forEach(rep => {
-          const card = document.createElement('div');
-          card.className = 'report-card';
-
-          const header = document.createElement('div');
-          header.className = 'report-card-header';
-          header.innerHTML = `<span>📅 ${rep.date}</span>`;
-
-          const actions = document.createElement('div');
-          actions.style.display = 'flex';
-          actions.style.gap = '6px';
-
-          const copyBtn = document.createElement('button');
-          copyBtn.className = 'btn btn-secondary btn-sm';
-          copyBtn.textContent = '📋 コピー';
-          copyBtn.addEventListener('click', async () => {
-            await navigator.clipboard.writeText(rep.content);
-            copyBtn.textContent = '✅ コピー済';
-            setTimeout(() => copyBtn.textContent = '📋 コピー', 1500);
-          });
-
-          const delBtn = document.createElement('button');
-          delBtn.className = 'btn btn-secondary btn-sm';
-          delBtn.textContent = '🗑️';
-          delBtn.addEventListener('click', async () => {
-            if (!confirm(`${rep.date} の日報を削除しますか？`)) return;
-            await API.deleteReport(rep.id);
-            loadReports();
-          });
-
-          actions.appendChild(copyBtn);
-          actions.appendChild(delBtn);
-          header.appendChild(actions);
-
-          const body = document.createElement('div');
-          body.className = 'report-card-body';
-          body.textContent = rep.content;
-
-          card.appendChild(header);
-          card.appendChild(body);
-          reportListEl.appendChild(card);
-        });
+        allReports = await API.fetchReports();
+        renderCalendar();
+        renderDayDetail(selectedDateStr);
+        renderSummaryList();
       } catch (err) {
-        reportListEl.innerHTML = `<div class="status-bar">読み込み失敗: ${err.message}</div>`;
+        document.getElementById('dayDetailArea').innerHTML = `<div class="status-bar">読み込み失敗: ${err.message}</div>`;
       }
     }
 
-    createTodayReportBtn.addEventListener('click', async () => {
+    document.getElementById('prevMonthBtn').addEventListener('click', () => {
+      calMonth--;
+      if (calMonth < 0) { calMonth = 11; calYear--; }
+      renderCalendar();
+    });
+    document.getElementById('nextMonthBtn').addEventListener('click', () => {
+      calMonth++;
+      if (calMonth > 11) { calMonth = 0; calYear++; }
+      renderCalendar();
+    });
+
+    function renderCalendar() {
+      document.getElementById('calMonthLabel').textContent = `${calYear}年 ${calMonth + 1}月`;
+      const grid = document.getElementById('calGrid');
+      grid.innerHTML = '';
+
+      ['日', '月', '火', '水', '木', '金', '土'].forEach(d => {
+        const el = document.createElement('div');
+        el.className = 'cal-dow';
+        el.textContent = d;
+        grid.appendChild(el);
+      });
+
+      const reportDateSet = new Set(allReports.map(r => r.date));
+      const memoDateSet = new Set(allMemos.filter(m => !m._pending).map(m => formatDateYMD(new Date(m.created_at))));
       const todayStr = formatDateYMD(new Date());
-      createTodayReportBtn.disabled = true;
-      createTodayReportBtn.textContent = '⏳ 今日の日報を作成中...';
+
+      const firstDay = new Date(calYear, calMonth, 1).getDay();
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+      for (let i = 0; i < firstDay; i++) {
+        const empty = document.createElement('div');
+        empty.className = 'cal-day empty';
+        grid.appendChild(empty);
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dStr = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const cell = document.createElement('div');
+        cell.className = 'cal-day';
+        if (dStr === todayStr) cell.classList.add('today');
+        if (dStr === selectedDateStr) cell.classList.add('selected');
+
+        const num = document.createElement('div');
+        num.textContent = day;
+        cell.appendChild(num);
+
+        const dots = document.createElement('div');
+        dots.className = 'cal-dots';
+        if (reportDateSet.has(dStr)) {
+          const dot = document.createElement('span');
+          dot.className = 'dot dot-report';
+          dots.appendChild(dot);
+        }
+        if (memoDateSet.has(dStr)) {
+          const dot = document.createElement('span');
+          dot.className = 'dot dot-memo';
+          dots.appendChild(dot);
+        }
+        cell.appendChild(dots);
+
+        cell.addEventListener('click', () => {
+          selectedDateStr = dStr;
+          renderCalendar();
+          renderDayDetail(dStr);
+        });
+        grid.appendChild(cell);
+      }
+    }
+
+    // タップした日の「日報」と「写真一覧」を表示
+    function renderDayDetail(dateStr) {
+      const area = document.getElementById('dayDetailArea');
+      const dayReports = allReports.filter(r => r.date === dateStr);
+      const dayMemos = allMemos.filter(m => !m._pending && formatDateYMD(new Date(m.created_at)) === dateStr);
+      const dayPhotos = dayMemos.filter(m => m.image_url);
+
+      area.innerHTML = '';
+
+      const header = document.createElement('div');
+      header.className = 'day-detail-header';
+      header.innerHTML = `<span>📅 ${dateStr}</span>`;
+
+      const createBtn = document.createElement('button');
+      createBtn.className = 'btn btn-primary btn-sm';
+      createBtn.textContent = dayReports.length > 0 ? '🔄 日報を再作成' : '✨ この日の日報を作成';
+      createBtn.disabled = dayMemos.length === 0;
+      createBtn.addEventListener('click', async () => {
+        createBtn.disabled = true;
+        createBtn.textContent = '⏳ 作成中...';
+        try {
+          await API.generateReportForDate(dateStr);
+          showToast(`✅ ${dateStr} の日報を作成しました`);
+          await refreshReportsData();
+        } catch (err) {
+          alert('作成に失敗しました:\n' + err.message);
+          createBtn.disabled = false;
+          createBtn.textContent = '✨ この日の日報を作成';
+        }
+      });
+      header.appendChild(createBtn);
+      area.appendChild(header);
+
+      // その日の写真ギャラリー
+      if (dayPhotos.length > 0) {
+        const pTitle = document.createElement('div');
+        pTitle.style.cssText = 'font-size:12px; font-weight:700; color:var(--muted); margin-bottom:6px;';
+        pTitle.textContent = `🖼️ この日の写真（${dayPhotos.length}枚）`;
+        area.appendChild(pTitle);
+
+        const pGrid = document.createElement('div');
+        pGrid.className = 'photo-grid';
+        dayPhotos.forEach(m => {
+          const img = document.createElement('img');
+          img.src = m.image_url;
+          img.loading = 'lazy';
+          img.addEventListener('click', () => window.open(m.image_url, '_blank'));
+          pGrid.appendChild(img);
+        });
+        area.appendChild(pGrid);
+      }
+
+      // その日の日報
+      if (dayReports.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'status-bar';
+        empty.textContent = dayMemos.length > 0
+          ? '日報はまだ作成されていません。右上のボタンから作成できます。'
+          : 'この日のメモはありません。';
+        area.appendChild(empty);
+      } else {
+        dayReports.forEach(rep => area.appendChild(buildReportCard(rep)));
+      }
+    }
+
+    // 月報・期間まとめ一覧
+    function renderSummaryList() {
+      const listEl = document.getElementById('summaryList');
+      const summaries = allReports.filter(r => !/^\d{4}-\d{2}-\d{2}$/.test(r.date));
+      if (summaries.length === 0) {
+        listEl.innerHTML = '<div class="status-bar">まだ月報・期間まとめはありません。</div>';
+        return;
+      }
+      listEl.innerHTML = '';
+      summaries.forEach(rep => listEl.appendChild(buildReportCard(rep)));
+    }
+
+    function buildReportCard(rep) {
+      const card = document.createElement('div');
+      card.className = 'report-card';
+
+      const header = document.createElement('div');
+      header.className = 'report-card-header';
+      header.innerHTML = `<span>${rep.date}</span>`;
+
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex; gap:6px;';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn btn-secondary btn-sm';
+      copyBtn.textContent = '📋 コピー';
+      copyBtn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(rep.content);
+        copyBtn.textContent = '✅ コピー済';
+        setTimeout(() => copyBtn.textContent = '📋 コピー', 1500);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn btn-secondary btn-sm';
+      delBtn.textContent = '🗑️';
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(`「${rep.date}」を削除しますか？`)) return;
+        await API.deleteReport(rep.id);
+        await refreshReportsData();
+      });
+
+      actions.appendChild(copyBtn);
+      actions.appendChild(delBtn);
+      header.appendChild(actions);
+
+      const body = document.createElement('div');
+      body.className = 'report-card-body';
+      body.textContent = rep.content;
+
+      card.appendChild(header);
+      card.appendChild(body);
+      return card;
+    }
+
+    // 月報作成ボタン
+    document.getElementById('createMonthReportBtn').addEventListener('click', async (e) => {
+      const ym = document.getElementById('summaryMonthInput').value;
+      if (!ym) return;
+      const [y, m] = ym.split('-').map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      const startStr = `${ym}-01`;
+      const endStr = `${ym}-${String(lastDay).padStart(2, '0')}`;
+
+      const btn = e.target;
+      btn.disabled = true; btn.textContent = '⏳ 作成中...';
       try {
-        await API.generateReportForDate(todayStr);
-        showToast('✅ 今日の日報を作成しました');
-        await loadReports();
+        await API.generatePeriodSummary(`月報: ${ym}`, startStr, endStr);
+        showToast(`✅ ${ym} の月報を作成しました`);
+        await refreshReportsData();
       } catch (err) {
-        alert('日報の作成に失敗しました:\n' + err.message);
+        alert('月報の作成に失敗しました:\n' + err.message);
       } finally {
-        createTodayReportBtn.disabled = false;
-        createTodayReportBtn.textContent = '✨ 今日の日報を作成';
+        btn.disabled = false; btn.textContent = '✨ 月報を作成';
+      }
+    });
+
+    // 期間まとめ作成ボタン
+    document.getElementById('createRangeReportBtn').addEventListener('click', async (e) => {
+      const startStr = document.getElementById('rangeStartInput').value;
+      const endStr = document.getElementById('rangeEndInput').value;
+      if (!startStr || !endStr || startStr > endStr) {
+        alert('開始日と終了日を正しく指定してください。');
+        return;
+      }
+      const btn = e.target;
+      btn.disabled = true; btn.textContent = '⏳ まとめを作成中...';
+      try {
+        await API.generatePeriodSummary(`期間: ${startStr}〜${endStr}`, startStr, endStr);
+        showToast('✅ 期間まとめを作成しました');
+        await refreshReportsData();
+      } catch (err) {
+        alert('作成に失敗しました:\n' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '✨ 指定期間のまとめを作成';
       }
     });
 
     // =========================================================
-    // 設定モーダル & 引き継ぎリンク生成
+    // 設定モーダル & 引き継ぎリンク
     // =========================================================
     function readSettingsForm() {
       return {
@@ -848,7 +1184,7 @@ ${memoText}`;
       if (initSupabase()) loadMemos();
     });
 
-    copySyncLinkBtn.addEventListener('click', async () => {
+    document.getElementById('copySyncLinkBtn').addEventListener('click', async (e) => {
       const cfg = readSettingsForm();
       if (!cfg.supabaseUrl || !cfg.supabaseKey) {
         alert('先に Supabase Project URL と Anon Key を入力してください。');
@@ -859,31 +1195,32 @@ ${memoText}`;
       const syncUrl = `${location.origin}${location.pathname}#setup=${encoded}`;
       try {
         await navigator.clipboard.writeText(syncUrl);
-        const orig = copySyncLinkBtn.textContent;
-        copySyncLinkBtn.textContent = '✅ コピーしました！iPhoneのSafariで開いてください';
-        setTimeout(() => copySyncLinkBtn.textContent = orig, 2500);
+        const orig = e.target.textContent;
+        e.target.textContent = '✅ コピーしました！';
+        setTimeout(() => e.target.textContent = orig, 2000);
       } catch {
-        prompt('以下をコピーしてiPhoneのSafariで開いてください:', syncUrl);
+        prompt('以下をコピーしてください:', syncUrl);
       }
     });
-document.getElementById('importSyncLinkBtn').addEventListener('click', () => {
+
+    document.getElementById('importSyncLinkBtn').addEventListener('click', () => {
       const input = prompt('PCから送った引き継ぎリンク（または #setup= 以降）を貼り付けてください:');
       if (!input) return;
       try {
         const hashIndex = input.indexOf('#setup=');
         const encoded = hashIndex !== -1 ? input.slice(hashIndex + '#setup='.length).trim() : input.trim();
-        const jsonStr = decodeURIComponent(escape(atob(encoded)));
-        const imported = JSON.parse(jsonStr);
-        if (!imported.supabaseUrl || !imported.supabaseKey) throw new Error('形式が正しくありません');
+        const imported = JSON.parse(decodeURIComponent(escape(atob(encoded))));
+        if (!imported.supabaseUrl || !imported.supabaseKey) throw new Error('形式エラー');
 
         saveConfig(imported);
         settingsModal.classList.remove('open');
         showToast('✅ 設定を読み込みました！');
         if (initSupabase()) loadMemos();
-      } catch (err) {
+      } catch {
         alert('読み込みに失敗しました。リンク全体が正しくコピーされているか確認してください。');
       }
     });
+
     document.querySelectorAll('.close-modal').forEach(btn => {
       btn.addEventListener('click', () => document.getElementById(btn.dataset.target).classList.remove('open'));
     });
