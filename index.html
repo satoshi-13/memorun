@@ -288,6 +288,7 @@
         </label>
 
         <button id="copySyncLinkBtn" class="btn btn-outline">📱 スマホ用引き継ぎリンクをコピー</button>
+        <button id="importSyncLinkBtn" class="btn btn-outline" style="margin-top:8px;">📥 引き継ぎリンクを貼り付けて設定</button>
         <div class="form-hint">
           ※引き継ぎリンクをiPhoneのSafariで1回開くだけで、上の設定がすべて自動入力されます（APIキーを含むため他人には共有しないでください）。
         </div>
@@ -865,7 +866,24 @@ ${memoText}`;
         prompt('以下をコピーしてiPhoneのSafariで開いてください:', syncUrl);
       }
     });
+document.getElementById('importSyncLinkBtn').addEventListener('click', () => {
+      const input = prompt('PCから送った引き継ぎリンク（または #setup= 以降）を貼り付けてください:');
+      if (!input) return;
+      try {
+        const hashIndex = input.indexOf('#setup=');
+        const encoded = hashIndex !== -1 ? input.slice(hashIndex + '#setup='.length).trim() : input.trim();
+        const jsonStr = decodeURIComponent(escape(atob(encoded)));
+        const imported = JSON.parse(jsonStr);
+        if (!imported.supabaseUrl || !imported.supabaseKey) throw new Error('形式が正しくありません');
 
+        saveConfig(imported);
+        settingsModal.classList.remove('open');
+        showToast('✅ 設定を読み込みました！');
+        if (initSupabase()) loadMemos();
+      } catch (err) {
+        alert('読み込みに失敗しました。リンク全体が正しくコピーされているか確認してください。');
+      }
+    });
     document.querySelectorAll('.close-modal').forEach(btn => {
       btn.addEventListener('click', () => document.getElementById(btn.dataset.target).classList.remove('open'));
     });
