@@ -170,6 +170,10 @@
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-secondary { background: var(--bg); color: var(--text); }
+    .btn-outline {
+      background: #eef6ff; color: var(--primary);
+      border: 1px solid #bfdbfe; width: 100%; margin-top: 12px;
+    }
     .btn-sm { padding: 5px 10px; font-size: 12px; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -282,8 +286,10 @@
           <input id="cfgAutoReport" type="checkbox" checked />
           <span>起動時に「昨日の日報」が未作成なら裏で自動生成する</span>
         </label>
+
+        <button id="copySyncLinkBtn" class="btn btn-outline">📱 スマホ用引き継ぎリンクをコピー</button>
         <div class="form-hint">
-          ※入力したキーはこの端末のブラウザ（localStorage）にのみ保存されます。
+          ※引き継ぎリンクをiPhoneのSafariで1回開くだけで、上の設定がすべて自動入力されます（APIキーを含むため他人には共有しないでください）。
         </div>
       </div>
       <div class="modal-footer">
@@ -299,13 +305,43 @@
     }
 
     // =========================================================
-    // 設定管理
+    // 設定管理 & 引き継ぎリンク読み込み
     // =========================================================
     const CONFIG_KEY = 'mymemo_phase_b_config';
     function getConfig() {
       try { return JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}'); } catch { return {}; }
     }
     function saveConfig(cfg) { localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg)); }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+
+    // URLの #setup=... から設定を自動インポート
+    function checkImportFromHash() {
+      if (!location.hash || !location.hash.startsWith('#setup=')) return false;
+      try {
+        const encoded = location.hash.slice('#setup='.length);
+        const jsonStr = decodeURIComponent(escape(atob(encoded)));
+        const imported = JSON.parse(jsonStr);
+        if (imported.supabaseUrl && imported.supabaseKey) {
+          saveConfig(imported);
+          // 取り込み完了後、アドレスバーからキー情報を即消去
+          history.replaceState(null, '', location.pathname + location.search);
+          showToast('✅ 設定を自動で引き継ぎました！');
+          return true;
+        }
+      } catch (err) {
+        console.error('引き継ぎリンクの読み込み失敗:', err);
+        alert('引き継ぎリンクの読み込みに失敗しました。リンクが途中で切れていないか確認してください。');
+      }
+      return false;
+    }
 
     let supabaseClient = null;
     function initSupabase() {
@@ -317,15 +353,6 @@
 
     function formatDateYMD(dateObj) {
       return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
-    }
-
-    let toastTimer = null;
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
     }
 
     // =========================================================
@@ -479,7 +506,10 @@ ${memoText}`;
     const settingsModal = document.getElementById('settingsModal');
     const reportListEl = document.getElementById('reportList');
     const createTodayReportBtn = document.getElementById('createTodayReportBtn');
+    const copySyncLinkBtn = document.getElementById('copySyncLinkBtn');
 
+    // 起動処理（引き継ぎリンクがあれば優先して取り込む）
+    checkImportFromHash();
     if (initSupabase()) {
       loadMemos();
     } else {
@@ -493,14 +523,12 @@ ${memoText}`;
         allMemos = await API.fetchMemos();
         renderMemos(searchInputEl.value);
         scrollToBottom();
-        // 裏で「昨日の日報」を自動生成チェック
         autoGenerateYesterdayReport();
       } catch (err) {
         memoListEl.innerHTML = `<div class="status-bar">読み込み失敗: ${err.message}</div>`;
       }
     }
 
-    // 起動時に昨日の日報が未作成なら裏で自動生成
     async function autoGenerateYesterdayReport() {
       const cfg = getConfig();
       if (cfg.autoReport === false || !cfg.geminiKey) return;
@@ -514,7 +542,7 @@ ${memoText}`;
 
       try {
         const { data } = await supabaseClient.from('reports').select('id').eq('date', yStr).limit(1);
-        if (data && data.length > 0) return; // すでに作成済み
+        if (data && data.length > 0) return;
 
         await API.generateReportForDate(yStr);
         showToast(`📝 昨日（${yStr}）の日報を自動作成しました`);
@@ -581,7 +609,6 @@ ${memoText}`;
           delBtn.title = '削除';
           delBtn.addEventListener('click', async () => {
             if (!confirm('このメモを削除しますか？')) return;
-            // 削除も即座に画面から消して裏で削除
             const backup = [...allMemos];
             allMemos = allMemos.filter(m => m.id !== memo.id);
             renderMemos(searchInputEl.value);
@@ -605,7 +632,6 @@ ${memoText}`;
       memoListEl.scrollTop = memoListEl.scrollHeight;
     }
 
-    // テキスト・音声メモ送信（即座に表示して裏で保存）
     function handleSendText() {
       const text = memoInputEl.value.trim();
       if (!text) return;
@@ -615,21 +641,18 @@ ${memoText}`;
       memoInputEl.value = '';
       autoResizeTextarea();
 
-      // 1. すぐに画面へ反映（ラグゼロ）
       const tempId = 'temp_' + Date.now() + '_' + Math.random();
-      const tempMemo = {
+      allMemos.push({
         id: tempId,
         created_at: new Date().toISOString(),
         type: sendType,
         content: text,
         image_url: '',
         _pending: true
-      };
-      allMemos.push(tempMemo);
+      });
       renderMemos(searchInputEl.value);
       scrollToBottom();
 
-      // 2. 裏でSupabaseへ保存
       API.saveMemo({ type: sendType, content: text })
         .then(saved => {
           const idx = allMemos.findIndex(m => m.id === tempId);
@@ -644,7 +667,6 @@ ${memoText}`;
         });
     }
 
-    // 写真のみ（🖼️）と 写真OCR（📷）も即座に表示して裏で処理
     photoOnlyBtn.addEventListener('click', () => { pendingUseOcr = false; imageInput.click(); });
     ocrBtn.addEventListener('click', () => { pendingUseOcr = true; imageInput.click(); });
 
@@ -658,7 +680,6 @@ ${memoText}`;
       memoInputEl.value = '';
       autoResizeTextarea();
 
-      // 1. すぐにローカルプレビューで画面に表示
       const previewUrl = URL.createObjectURL(file);
       const tempId = 'temp_' + Date.now() + '_' + Math.random();
       allMemos.push({
@@ -672,7 +693,6 @@ ${memoText}`;
       renderMemos(searchInputEl.value);
       scrollToBottom();
 
-      // 2. 裏でリサイズ・アップロード・OCR・DB保存
       try {
         const { blob, base64 } = await resizeImage(file, 1280, 0.78);
         const saved = await API.saveMemo({
@@ -718,7 +738,7 @@ ${memoText}`;
     }
 
     // =========================================================
-    // 日報モーダル（一覧閲覧・新規作成・コピー・削除）
+    // 日報モーダル
     // =========================================================
     reportBtn.addEventListener('click', () => {
       reportModal.classList.add('open');
@@ -798,8 +818,18 @@ ${memoText}`;
     });
 
     // =========================================================
-    // 設定モーダル
+    // 設定モーダル & 引き継ぎリンク生成
     // =========================================================
+    function readSettingsForm() {
+      return {
+        supabaseUrl: document.getElementById('cfgSupabaseUrl').value.trim(),
+        supabaseKey: document.getElementById('cfgSupabaseKey').value.trim(),
+        geminiKey: document.getElementById('cfgGeminiKey').value.trim(),
+        geminiModel: document.getElementById('cfgGeminiModel').value,
+        autoReport: document.getElementById('cfgAutoReport').checked
+      };
+    }
+
     function openSettings() {
       const cfg = getConfig();
       document.getElementById('cfgSupabaseUrl').value = cfg.supabaseUrl || '';
@@ -810,16 +840,30 @@ ${memoText}`;
       settingsModal.classList.add('open');
     }
     settingsBtn.addEventListener('click', openSettings);
+
     document.getElementById('saveSettingsBtn').addEventListener('click', () => {
-      saveConfig({
-        supabaseUrl: document.getElementById('cfgSupabaseUrl').value.trim(),
-        supabaseKey: document.getElementById('cfgSupabaseKey').value.trim(),
-        geminiKey: document.getElementById('cfgGeminiKey').value.trim(),
-        geminiModel: document.getElementById('cfgGeminiModel').value,
-        autoReport: document.getElementById('cfgAutoReport').checked
-      });
+      saveConfig(readSettingsForm());
       settingsModal.classList.remove('open');
       if (initSupabase()) loadMemos();
+    });
+
+    copySyncLinkBtn.addEventListener('click', async () => {
+      const cfg = readSettingsForm();
+      if (!cfg.supabaseUrl || !cfg.supabaseKey) {
+        alert('先に Supabase Project URL と Anon Key を入力してください。');
+        return;
+      }
+      saveConfig(cfg);
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
+      const syncUrl = `${location.origin}${location.pathname}#setup=${encoded}`;
+      try {
+        await navigator.clipboard.writeText(syncUrl);
+        const orig = copySyncLinkBtn.textContent;
+        copySyncLinkBtn.textContent = '✅ コピーしました！iPhoneのSafariで開いてください';
+        setTimeout(() => copySyncLinkBtn.textContent = orig, 2500);
+      } catch {
+        prompt('以下をコピーしてiPhoneのSafariで開いてください:', syncUrl);
+      }
     });
 
     document.querySelectorAll('.close-modal').forEach(btn => {
