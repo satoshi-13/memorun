@@ -4,11 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>マイメモ</title>
-  <link rel="manifest" href="manifest.json" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="マイメモ" />
+  <!-- Supabase JS SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg: #f2f4f7;
@@ -28,7 +32,7 @@
       display: flex; flex-direction: column;
     }
 
-    /* ヘッダー・検索バー */
+    /* ヘッダー */
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -74,10 +78,11 @@
       padding: 10px 12px; max-width: 92%; align-self: flex-end;
       box-shadow: 0 1px 2px rgba(0,0,0,0.06);
       word-break: break-word; white-space: pre-wrap; line-height: 1.5;
-      font-size: 15px;
+      font-size: 15px; position: relative;
     }
     .memo-card img {
       max-width: 100%; border-radius: 8px; margin-bottom: 6px; display: block;
+      cursor: pointer;
     }
     .memo-meta {
       display: flex; justify-content: flex-end; align-items: center; gap: 6px;
@@ -87,6 +92,11 @@
       font-size: 10px; padding: 1px 6px; border-radius: 6px;
       background: var(--bg); color: var(--muted);
     }
+    .delete-btn {
+      border: none; background: transparent; color: #9ca3af;
+      font-size: 12px; cursor: pointer; padding: 0 4px;
+    }
+    .delete-btn:hover { color: var(--danger); }
     .status-bar {
       text-align: center; font-size: 13px; color: var(--muted); padding: 8px;
     }
@@ -119,7 +129,7 @@
       50% { transform: scale(1.1); }
     }
 
-    /* 日報モーダル */
+    /* モーダル共通 */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.45);
       display: none; align-items: center; justify-content: center;
@@ -128,7 +138,7 @@
     .modal-backdrop.open { display: flex; }
     .modal {
       background: var(--surface); border-radius: 16px;
-      width: 100%; max-width: 520px; max-height: 82dvh;
+      width: 100%; max-width: 520px; max-height: 85dvh;
       display: flex; flex-direction: column; overflow: hidden;
       box-shadow: 0 10px 30px rgba(0,0,0,0.2);
     }
@@ -150,6 +160,15 @@
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-secondary { background: var(--bg); color: var(--text); }
+
+    /* 設定フォーム */
+    .form-group { margin-bottom: 12px; white-space: normal; }
+    .form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .form-group input, .form-group select {
+      width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 14px; font-family: inherit;
+    }
+    .form-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -160,7 +179,7 @@
       <input id="searchInput" type="search" placeholder="メモ・音声・OCRを検索..." />
     </div>
     <button id="reportBtn" class="report-btn" title="今日の日報を作成">📝日報</button>
-    <button id="reloadBtn" class="icon-btn" title="再読み込み">🔄</button>
+    <button id="settingsBtn" class="icon-btn" title="設定">⚙️</button>
   </header>
 
   <main id="memoList">
@@ -181,43 +200,210 @@
     <div class="modal">
       <div class="modal-header">
         <span id="reportTitle">📝 今日の日報</span>
-        <button id="closeModalX" class="icon-btn" style="font-size:16px;">✕</button>
+        <button class="icon-btn close-modal" data-target="reportModal" style="font-size:16px;">✕</button>
       </div>
       <div id="reportBody" class="modal-body"></div>
       <div class="modal-footer">
         <button id="copyReportBtn" class="btn btn-primary">📋 コピー</button>
-        <button id="closeModalBtn" class="btn btn-secondary">閉じる</button>
+        <button class="btn btn-secondary close-modal" data-target="reportModal">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定モーダル（APIキーを端末内に安全に保存） -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span>⚙️ 接続設定</span>
+        <button class="icon-btn close-modal" data-target="settingsModal" style="font-size:16px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Supabase Project URL</label>
+          <input id="cfgSupabaseUrl" type="url" placeholder="https://xxxxxxxx.supabase.co" />
+        </div>
+        <div class="form-group">
+          <label>Supabase Anon Key (public)</label>
+          <input id="cfgSupabaseKey" type="password" placeholder="eyJhbGciOiJIUzI1NiIs..." />
+        </div>
+        <div class="form-group">
+          <label>Gemini API Key（OCR・日報用）</label>
+          <input id="cfgGeminiKey" type="password" placeholder="AIza..." />
+        </div>
+        <div class="form-group">
+          <label>Gemini モデル</label>
+          <select id="cfgGeminiModel">
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（おすすめ・コスパ最強）</option>
+            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite（最安）</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash（高精度）</option>
+          </select>
+        </div>
+        <div class="form-hint">
+          ※入力したキーはこの端末のブラウザ（localStorage）にのみ保存され、GitHub等に公開されることはありません。
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="saveSettingsBtn" class="btn btn-primary">保存して接続</button>
+        <button class="btn btn-secondary close-modal" data-target="settingsModal">閉じる</button>
       </div>
     </div>
   </div>
 
   <script>
-    // =========================================================
-    // 通信レイヤー（Phase BでSupabaseへ移行時はここだけ書き換える）
-    // =========================================================
-    const GAS_URL = 'https://script.google.com/macros/s/AKfycbx4oIGzFsDnql9CjKyNh_jTpQa1SEPfScTP6xWp5hMXaY8YcGjnCjOhRGGJnOxcUsiX/exec';
+    // Service Worker 登録（PWA対応）
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
 
+    // =========================================================
+    // 設定管理（localStorage に保存）
+    // =========================================================
+    const CONFIG_KEY = 'mymemo_phase_b_config';
+    function getConfig() {
+      try {
+        return JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
+      } catch {
+        return {};
+      }
+    }
+    function saveConfig(cfg) {
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
+    }
+
+    let supabaseClient = null;
+    function initSupabase() {
+      const cfg = getConfig();
+      if (!cfg.supabaseUrl || !cfg.supabaseKey) {
+        supabaseClient = null;
+        return false;
+      }
+      supabaseClient = window.supabase.createClient(cfg.supabaseUrl.trim(), cfg.supabaseKey.trim());
+      return true;
+    }
+
+    // =========================================================
+    // 通信レイヤー（Phase B: Supabase + Gemini API）
+    // =========================================================
     const API = {
       async fetchMemos() {
-        const res = await fetch(GAS_URL);
-        const json = await res.json();
-        if (json.status !== 'ok') throw new Error(json.message || '取得エラー');
-        return json.data || [];
+        if (!supabaseClient) throw new Error('Supabaseが未設定です。右上の⚙️から設定してください。');
+        const { data, error } = await supabaseClient
+          .from('memos')
+          .select('*')
+          .order('created_at', { ascending: true })
+          .limit(500);
+        if (error) throw error;
+        return data || [];
       },
-      async post(payload) {
-        const res = await fetch(GAS_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
+
+      async saveMemo({ type, content, imageBlob = null, useOcr = false, base64 = null }) {
+        if (!supabaseClient) throw new Error('Supabaseが未設定です。');
+        let imageUrl = '';
+        let finalContent = content || '';
+        let finalType = type;
+
+        if (imageBlob) {
+          const fileName = `memo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+          const { error: uploadErr } = await supabaseClient.storage
+            .from('memo-images')
+            .upload(fileName, imageBlob, { contentType: 'image/jpeg' });
+          if (uploadErr) throw uploadErr;
+
+          const { data: pub } = supabaseClient.storage.from('memo-images').getPublicUrl(fileName);
+          imageUrl = pub.publicUrl;
+
+          if (useOcr && base64) {
+            const ocrText = await callGemini([
+              { text: 'この画像に含まれる文字をすべて正確に書き出してください。余計な説明は不要です。' },
+              { inline_data: { mime_type: 'image/jpeg', data: base64 } }
+            ]);
+            finalContent = finalContent ? `${finalContent}
+
+[OCR]
+${ocrText}` : ocrText;
+            finalType = 'image';
+          } else {
+            finalType = 'photo';
+          }
+        }
+
+        const { data, error } = await supabaseClient
+          .from('memos')
+          .insert([{ type: finalType, content: finalContent, image_url: imageUrl }])
+          .select()
+          .single();
+        if (error) throw error;
+        return data;
+      },
+
+      async deleteMemo(id) {
+        if (!supabaseClient) return;
+        const { error } = await supabaseClient.from('memos').delete().eq('id', id);
+        if (error) throw error;
+      },
+
+      async generateDailyReport() {
+        if (!supabaseClient) throw new Error('Supabaseが未設定です。');
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+        const todaysMemos = allMemos.filter(m => {
+          const d = new Date(m.created_at);
+          const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          return dStr === todayStr;
         });
-        const json = await res.json();
-        if (json.status !== 'ok') throw new Error(json.message || '通信エラー');
-        return json.data;
+
+        if (todaysMemos.length === 0) {
+          throw new Error(`${todayStr} のメモがまだありません。`);
+        }
+
+        const memoText = todaysMemos.map(m => {
+          const time = new Date(m.created_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+          return `[${time}] ${m.content || '(写真のみ)'}`;
+        }).join('\n');
+
+        const prompt = `以下は ${todayStr} に記録したメモ一覧です。これらをもとに、簡潔で読みやすい「日報」を作成してください。
+
+【出力フォーマット】
+■ 本日の業務・やったこと
+（箇条書き）
+
+■ 気づき・共有事項・メモ
+（箇条書き）
+
+■ 明日以降のアクション・課題
+（箇条書き。該当がなければ「特になし」）
+
+【メモ一覧】
+${memoText}`;
+
+        const reportContent = await callGemini([{ text: prompt }]);
+
+        // reportsテーブルへ保存
+        await supabaseClient.from('reports').insert([{ date: todayStr, content: reportContent }]);
+        return { date: todayStr, content: reportContent };
       }
     };
 
+    async function callGemini(parts) {
+      const cfg = getConfig();
+      const apiKey = (cfg.geminiKey || '').trim();
+      const model = cfg.geminiModel || 'gemini-3.5-flash-lite';
+      if (!apiKey) throw new Error('Gemini APIキーが未設定です。右上の⚙️から設定してください。');
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }] })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || `Gemini APIエラー (${res.status})`);
+      return json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '(応答を取得できませんでした)';
+    }
+
     // =========================================================
-    // アプリ本体ロジック
+    // UI ロジック
     // =========================================================
     let allMemos = [];
     let isRecording = false;
@@ -233,16 +419,21 @@
     const photoOnlyBtn = document.getElementById('photoOnlyBtn');
     const ocrBtn = document.getElementById('ocrBtn');
     const imageInput = document.getElementById('imageInput');
-    const reloadBtn = document.getElementById('reloadBtn');
     const reportBtn = document.getElementById('reportBtn');
+    const settingsBtn = document.getElementById('settingsBtn');
     const reportModal = document.getElementById('reportModal');
+    const settingsModal = document.getElementById('settingsModal');
     const reportTitle = document.getElementById('reportTitle');
     const reportBody = document.getElementById('reportBody');
     const copyReportBtn = document.getElementById('copyReportBtn');
-    const closeModalBtn = document.getElementById('closeModalBtn');
-    const closeModalX = document.getElementById('closeModalX');
 
-    loadMemos();
+    // 起動時チェック
+    if (initSupabase()) {
+      loadMemos();
+    } else {
+      memoListEl.innerHTML = '<div class="status-bar">右上の ⚙️ から Supabase と Gemini のキーを設定してください。</div>';
+      openSettings();
+    }
 
     async function loadMemos() {
       memoListEl.innerHTML = '<div class="status-bar">読み込み中...</div>';
@@ -289,6 +480,7 @@
           const img = document.createElement('img');
           img.src = memo.image_url;
           img.loading = 'lazy';
+          img.addEventListener('click', () => window.open(memo.image_url, '_blank'));
           card.appendChild(img);
         }
 
@@ -303,8 +495,24 @@
         const typeMap = { voice: '🎤 音声', image: '📷 OCR', photo: '🖼️ 写真', text: '📝 テキスト' };
         const typeLabel = typeMap[memo.type] || '📝 メモ';
         meta.innerHTML = `<span class="badge">${typeLabel}</span><span>${timeStr}</span>`;
-        card.appendChild(meta);
 
+        const delBtn = document.createElement('button');
+        delBtn.className = 'delete-btn';
+        delBtn.textContent = '🗑️';
+        delBtn.title = '削除';
+        delBtn.addEventListener('click', async () => {
+          if (!confirm('このメモを削除しますか？')) return;
+          try {
+            await API.deleteMemo(memo.id);
+            allMemos = allMemos.filter(m => m.id !== memo.id);
+            renderMemos(searchInputEl.value);
+          } catch (err) {
+            alert('削除に失敗しました: ' + err.message);
+          }
+        });
+        meta.appendChild(delBtn);
+
+        card.appendChild(meta);
         memoListEl.appendChild(card);
       });
     }
@@ -323,7 +531,7 @@
       autoResizeTextarea();
 
       try {
-        const saved = await API.post({ type: currentInputType, content: text });
+        const saved = await API.saveMemo({ type: currentInputType, content: text });
         allMemos.push(saved);
         currentInputType = 'text';
         renderMemos(searchInputEl.value);
@@ -336,15 +544,9 @@
       }
     }
 
-    // 写真のみ（🖼️）と 写真OCR（📷）の切り替え
-    photoOnlyBtn.addEventListener('click', () => {
-      pendingUseOcr = false;
-      imageInput.click();
-    });
-    ocrBtn.addEventListener('click', () => {
-      pendingUseOcr = true;
-      imageInput.click();
-    });
+    // 写真のみ（🖼️）と 写真OCR（📷）
+    photoOnlyBtn.addEventListener('click', () => { pendingUseOcr = false; imageInput.click(); });
+    ocrBtn.addEventListener('click', () => { pendingUseOcr = true; imageInput.click(); });
 
     imageInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
@@ -357,20 +559,18 @@
 
       const loadingEl = document.createElement('div');
       loadingEl.className = 'status-bar';
-      loadingEl.textContent = pendingUseOcr
-        ? '📷 画像アップロード＆OCR解析中...'
-        : '🖼️ 写真をアップロード中...';
+      loadingEl.textContent = pendingUseOcr ? '📷 画像アップロード＆OCR解析中...' : '🖼️ 写真をアップロード中...';
       memoListEl.appendChild(loadingEl);
       scrollToBottom();
 
       try {
-        const base64 = await resizeImageToBase64(file, 1280, 0.75);
-        const saved = await API.post({
+        const { blob, base64 } = await resizeImage(file, 1280, 0.78);
+        const saved = await API.saveMemo({
           type: 'image',
-          useOcr: pendingUseOcr,
           content: caption,
-          imageBase64: base64,
-          mimeType: 'image/jpeg'
+          imageBlob: blob,
+          useOcr: pendingUseOcr,
+          base64
         });
         allMemos.push(saved);
         renderMemos(searchInputEl.value);
@@ -381,7 +581,7 @@
       }
     });
 
-    function resizeImageToBase64(file, maxWidth, quality) {
+    function resizeImage(file, maxWidth, quality) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -391,9 +591,11 @@
             const canvas = document.createElement('canvas');
             canvas.width = img.width * scale;
             canvas.height = img.height * scale;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/jpeg', quality).split(',')[1]);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            canvas.toBlob((blob) => {
+              resolve({ blob, base64: dataUrl.split(',')[1] });
+            }, 'image/jpeg', quality);
           };
           img.onerror = reject;
           img.src = ev.target.result;
@@ -411,7 +613,7 @@
       reportModal.classList.add('open');
 
       try {
-        const report = await API.post({ action: 'generate_report' });
+        const report = await API.generateDailyReport();
         reportTitle.textContent = `📝 日報（${report.date}）`;
         reportBody.textContent = report.content;
         copyReportBtn.style.display = 'inline-block';
@@ -423,19 +625,45 @@
     copyReportBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(reportBody.textContent);
-        const original = copyReportBtn.textContent;
+        const orig = copyReportBtn.textContent;
         copyReportBtn.textContent = '✅ コピーしました';
-        setTimeout(() => copyReportBtn.textContent = original, 1500);
-      } catch (err) {
+        setTimeout(() => copyReportBtn.textContent = orig, 1500);
+      } catch {
         alert('コピーに失敗しました');
       }
     });
 
-    const closeModal = () => reportModal.classList.remove('open');
-    closeModalBtn.addEventListener('click', closeModal);
-    closeModalX.addEventListener('click', closeModal);
-    reportModal.addEventListener('click', (e) => {
-      if (e.target === reportModal) closeModal();
+    // 設定モーダル
+    function openSettings() {
+      const cfg = getConfig();
+      document.getElementById('cfgSupabaseUrl').value = cfg.supabaseUrl || '';
+      document.getElementById('cfgSupabaseKey').value = cfg.supabaseKey || '';
+      document.getElementById('cfgGeminiKey').value = cfg.geminiKey || '';
+      document.getElementById('cfgGeminiModel').value = cfg.geminiModel || 'gemini-3.5-flash-lite';
+      settingsModal.classList.add('open');
+    }
+    settingsBtn.addEventListener('click', openSettings);
+    document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+      saveConfig({
+        supabaseUrl: document.getElementById('cfgSupabaseUrl').value.trim(),
+        supabaseKey: document.getElementById('cfgSupabaseKey').value.trim(),
+        geminiKey: document.getElementById('cfgGeminiKey').value.trim(),
+        geminiModel: document.getElementById('cfgGeminiModel').value
+      });
+      settingsModal.classList.remove('open');
+      if (initSupabase()) loadMemos();
+    });
+
+    // モーダル閉じる処理
+    document.querySelectorAll('.close-modal').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById(btn.dataset.target).classList.remove('open');
+      });
+    });
+    [reportModal, settingsModal].forEach(modal => {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.remove('open');
+      });
     });
 
     // 音声リアルタイム文字起こし
@@ -445,10 +673,7 @@
         alert('このブラウザは音声認識に対応していません（Safariでお試しください）。');
         return;
       }
-      if (isRecording) {
-        recognition.stop();
-        return;
-      }
+      if (isRecording) { recognition.stop(); return; }
 
       recognition = new SpeechRecognition();
       recognition.lang = 'ja-JP';
@@ -457,30 +682,20 @@
 
       const baseText = memoInputEl.value ? memoInputEl.value + ' ' : '';
 
-      recognition.onstart = () => {
-        isRecording = true;
-        currentInputType = 'voice';
-        micBtn.classList.add('recording');
-      };
+      recognition.onstart = () => { isRecording = true; currentInputType = 'voice'; micBtn.classList.add('recording'); };
       recognition.onresult = (event) => {
         let transcript = '';
-        for (let i = 0; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-        }
+        for (let i = 0; i < event.results.length; i++) transcript += event.results[i][0].transcript;
         memoInputEl.value = baseText + transcript;
         autoResizeTextarea();
       };
       recognition.onerror = (event) => alert('音声認識エラー: ' + event.error);
-      recognition.onend = () => {
-        isRecording = false;
-        micBtn.classList.remove('recording');
-      };
+      recognition.onend = () => { isRecording = false; micBtn.classList.remove('recording'); };
 
       recognition.start();
     });
 
     sendBtn.addEventListener('click', handleSendText);
-    reloadBtn.addEventListener('click', loadMemos);
     searchInputEl.addEventListener('input', (e) => renderMemos(e.target.value));
     memoInputEl.addEventListener('input', autoResizeTextarea);
 
