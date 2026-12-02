@@ -11,7 +11,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="マイメモ" />
-  <!-- Supabase JS SDK v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
@@ -78,8 +77,10 @@
       padding: 10px 12px; max-width: 92%; align-self: flex-end;
       box-shadow: 0 1px 2px rgba(0,0,0,0.06);
       word-break: break-word; white-space: pre-wrap; line-height: 1.5;
-      font-size: 15px; position: relative;
+      font-size: 15px; position: relative; transition: opacity 0.2s;
     }
+    .memo-card.pending { opacity: 0.75; }
+    .memo-card.failed { border: 1px solid var(--danger); }
     .memo-card img {
       max-width: 100%; border-radius: 8px; margin-bottom: 6px; display: block;
       cursor: pointer;
@@ -119,7 +120,6 @@
       border-radius: 50%; width: 38px; height: 38px; font-size: 16px;
       cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
     }
-    .send-btn:disabled { opacity: 0.4; }
     .recording {
       color: #fff; background: var(--danger) !important;
       animation: pulse 1.2s infinite;
@@ -128,6 +128,16 @@
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.1); }
     }
+
+    /* トースト通知 */
+    .toast {
+      position: fixed; bottom: calc(70px + env(safe-area-inset-bottom)); left: 50%;
+      transform: translateX(-50%); background: rgba(28, 30, 33, 0.9); color: #fff;
+      padding: 8px 16px; border-radius: 20px; font-size: 13px; z-index: 200;
+      opacity: 0; pointer-events: none; transition: opacity 0.3s;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
 
     /* モーダル共通 */
     .modal-backdrop {
@@ -138,7 +148,7 @@
     .modal-backdrop.open { display: flex; }
     .modal {
       background: var(--surface); border-radius: 16px;
-      width: 100%; max-width: 520px; max-height: 85dvh;
+      width: 100%; max-width: 540px; max-height: 86dvh;
       display: flex; flex-direction: column; overflow: hidden;
       box-shadow: 0 10px 30px rgba(0,0,0,0.2);
     }
@@ -148,7 +158,7 @@
     }
     .modal-body {
       padding: 14px 16px; overflow-y: auto; flex: 1;
-      white-space: pre-wrap; line-height: 1.6; font-size: 14px;
+      line-height: 1.6; font-size: 14px;
     }
     .modal-footer {
       padding: 12px 16px; border-top: 1px solid var(--border);
@@ -160,15 +170,37 @@
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-secondary { background: var(--bg); color: var(--text); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* 日報カード */
+    .report-toolbar {
+      display: flex; gap: 8px; margin-bottom: 14px; align-items: center;
+    }
+    .report-card {
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; margin-bottom: 12px; background: #fafafa;
+    }
+    .report-card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px; font-weight: 700; font-size: 14px;
+    }
+    .report-card-body {
+      white-space: pre-wrap; font-size: 13.5px; color: var(--text);
+    }
 
     /* 設定フォーム */
-    .form-group { margin-bottom: 12px; white-space: normal; }
+    .form-group { margin-bottom: 12px; }
     .form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
     .form-group input, .form-group select {
       width: 100%; padding: 9px 10px; border: 1px solid var(--border);
       border-radius: 8px; font-size: 14px; font-family: inherit;
     }
-    .form-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .checkbox-row {
+      display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 8px;
+    }
+    .checkbox-row input { width: auto; }
+    .form-hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -178,7 +210,7 @@
       <span style="margin-right:6px;">🔍</span>
       <input id="searchInput" type="search" placeholder="メモ・音声・OCRを検索..." />
     </div>
-    <button id="reportBtn" class="report-btn" title="今日の日報を作成">📝日報</button>
+    <button id="reportBtn" class="report-btn" title="日報の作成・閲覧">📝日報</button>
     <button id="settingsBtn" class="icon-btn" title="設定">⚙️</button>
   </header>
 
@@ -195,22 +227,30 @@
     <button id="sendBtn" class="send-btn" title="送信">➤</button>
   </footer>
 
-  <!-- 日報表示モーダル -->
+  <div id="toast" class="toast"></div>
+
+  <!-- 日報の作成＆閲覧モーダル -->
   <div id="reportModal" class="modal-backdrop">
     <div class="modal">
       <div class="modal-header">
-        <span id="reportTitle">📝 今日の日報</span>
+        <span>📝 日報（作成・履歴）</span>
         <button class="icon-btn close-modal" data-target="reportModal" style="font-size:16px;">✕</button>
       </div>
-      <div id="reportBody" class="modal-body"></div>
+      <div class="modal-body">
+        <div class="report-toolbar">
+          <button id="createTodayReportBtn" class="btn btn-primary" style="flex:1;">✨ 今日の日報を作成</button>
+        </div>
+        <div id="reportList">
+          <div class="status-bar">読み込み中...</div>
+        </div>
+      </div>
       <div class="modal-footer">
-        <button id="copyReportBtn" class="btn btn-primary">📋 コピー</button>
         <button class="btn btn-secondary close-modal" data-target="reportModal">閉じる</button>
       </div>
     </div>
   </div>
 
-  <!-- 設定モーダル（APIキーを端末内に安全に保存） -->
+  <!-- 設定モーダル -->
   <div id="settingsModal" class="modal-backdrop">
     <div class="modal">
       <div class="modal-header">
@@ -223,8 +263,8 @@
           <input id="cfgSupabaseUrl" type="url" placeholder="https://xxxxxxxx.supabase.co" />
         </div>
         <div class="form-group">
-          <label>Supabase Anon Key (public)</label>
-          <input id="cfgSupabaseKey" type="password" placeholder="eyJhbGciOiJIUzI1NiIs..." />
+          <label>Supabase Anon Key (Publishable key)</label>
+          <input id="cfgSupabaseKey" type="password" placeholder="sb_publishable_..." />
         </div>
         <div class="form-group">
           <label>Gemini API Key（OCR・日報用）</label>
@@ -238,8 +278,12 @@
             <option value="gemini-3.8-flash">gemini-3.8-flash（高精度）</option>
           </select>
         </div>
+        <label class="checkbox-row">
+          <input id="cfgAutoReport" type="checkbox" checked />
+          <span>起動時に「昨日の日報」が未作成なら裏で自動生成する</span>
+        </label>
         <div class="form-hint">
-          ※入力したキーはこの端末のブラウザ（localStorage）にのみ保存され、GitHub等に公開されることはありません。
+          ※入力したキーはこの端末のブラウザ（localStorage）にのみ保存されます。
         </div>
       </div>
       <div class="modal-footer">
@@ -250,39 +294,42 @@
   </div>
 
   <script>
-    // Service Worker 登録（PWA対応）
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
     // =========================================================
-    // 設定管理（localStorage に保存）
+    // 設定管理
     // =========================================================
     const CONFIG_KEY = 'mymemo_phase_b_config';
     function getConfig() {
-      try {
-        return JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
-      } catch {
-        return {};
-      }
+      try { return JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}'); } catch { return {}; }
     }
-    function saveConfig(cfg) {
-      localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
-    }
+    function saveConfig(cfg) { localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg)); }
 
     let supabaseClient = null;
     function initSupabase() {
       const cfg = getConfig();
-      if (!cfg.supabaseUrl || !cfg.supabaseKey) {
-        supabaseClient = null;
-        return false;
-      }
+      if (!cfg.supabaseUrl || !cfg.supabaseKey) { supabaseClient = null; return false; }
       supabaseClient = window.supabase.createClient(cfg.supabaseUrl.trim(), cfg.supabaseKey.trim());
       return true;
     }
 
+    function formatDateYMD(dateObj) {
+      return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
     // =========================================================
-    // 通信レイヤー（Phase B: Supabase + Gemini API）
+    // 通信レイヤー（Supabase + Gemini API）
     // =========================================================
     const API = {
       async fetchMemos() {
@@ -317,10 +364,7 @@
               { text: 'この画像に含まれる文字をすべて正確に書き出してください。余計な説明は不要です。' },
               { inline_data: { mime_type: 'image/jpeg', data: base64 } }
             ]);
-            finalContent = finalContent ? `${finalContent}
-
-[OCR]
-${ocrText}` : ocrText;
+            finalContent = finalContent ? `${finalContent}\n\n[OCR]\n${ocrText}` : ocrText;
             finalType = 'image';
           } else {
             finalType = 'photo';
@@ -342,27 +386,34 @@ ${ocrText}` : ocrText;
         if (error) throw error;
       },
 
-      async generateDailyReport() {
+      async fetchReports() {
         if (!supabaseClient) throw new Error('Supabaseが未設定です。');
-        const now = new Date();
-        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const { data, error } = await supabaseClient
+          .from('reports')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(60);
+        if (error) throw error;
+        return data || [];
+      },
 
-        const todaysMemos = allMemos.filter(m => {
-          const d = new Date(m.created_at);
-          const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-          return dStr === todayStr;
-        });
+      async deleteReport(id) {
+        if (!supabaseClient) return;
+        const { error } = await supabaseClient.from('reports').delete().eq('id', id);
+        if (error) throw error;
+      },
 
-        if (todaysMemos.length === 0) {
-          throw new Error(`${todayStr} のメモがまだありません。`);
-        }
+      async generateReportForDate(targetDateStr) {
+        if (!supabaseClient) throw new Error('Supabaseが未設定です。');
+        const targetMemos = allMemos.filter(m => !m._pending && formatDateYMD(new Date(m.created_at)) === targetDateStr);
+        if (targetMemos.length === 0) throw new Error(`${targetDateStr} のメモがまだありません。`);
 
-        const memoText = todaysMemos.map(m => {
+        const memoText = targetMemos.map(m => {
           const time = new Date(m.created_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
           return `[${time}] ${m.content || '(写真のみ)'}`;
         }).join('\n');
 
-        const prompt = `以下は ${todayStr} に記録したメモ一覧です。これらをもとに、簡潔で読みやすい「日報」を作成してください。
+        const prompt = `以下は ${targetDateStr} に記録したメモ一覧です。これらをもとに、簡潔で読みやすい「日報」を作成してください。
 
 【出力フォーマット】
 ■ 本日の業務・やったこと
@@ -378,10 +429,13 @@ ${ocrText}` : ocrText;
 ${memoText}`;
 
         const reportContent = await callGemini([{ text: prompt }]);
-
-        // reportsテーブルへ保存
-        await supabaseClient.from('reports').insert([{ date: todayStr, content: reportContent }]);
-        return { date: todayStr, content: reportContent };
+        const { data, error } = await supabaseClient
+          .from('reports')
+          .insert([{ date: targetDateStr, content: reportContent }])
+          .select()
+          .single();
+        if (error) throw error;
+        return data;
       }
     };
 
@@ -423,11 +477,9 @@ ${memoText}`;
     const settingsBtn = document.getElementById('settingsBtn');
     const reportModal = document.getElementById('reportModal');
     const settingsModal = document.getElementById('settingsModal');
-    const reportTitle = document.getElementById('reportTitle');
-    const reportBody = document.getElementById('reportBody');
-    const copyReportBtn = document.getElementById('copyReportBtn');
+    const reportListEl = document.getElementById('reportList');
+    const createTodayReportBtn = document.getElementById('createTodayReportBtn');
 
-    // 起動時チェック
     if (initSupabase()) {
       loadMemos();
     } else {
@@ -441,8 +493,33 @@ ${memoText}`;
         allMemos = await API.fetchMemos();
         renderMemos(searchInputEl.value);
         scrollToBottom();
+        // 裏で「昨日の日報」を自動生成チェック
+        autoGenerateYesterdayReport();
       } catch (err) {
         memoListEl.innerHTML = `<div class="status-bar">読み込み失敗: ${err.message}</div>`;
+      }
+    }
+
+    // 起動時に昨日の日報が未作成なら裏で自動生成
+    async function autoGenerateYesterdayReport() {
+      const cfg = getConfig();
+      if (cfg.autoReport === false || !cfg.geminiKey) return;
+
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yStr = formatDateYMD(yesterday);
+
+      const hasYesterdayMemo = allMemos.some(m => formatDateYMD(new Date(m.created_at)) === yStr);
+      if (!hasYesterdayMemo) return;
+
+      try {
+        const { data } = await supabaseClient.from('reports').select('id').eq('date', yStr).limit(1);
+        if (data && data.length > 0) return; // すでに作成済み
+
+        await API.generateReportForDate(yStr);
+        showToast(`📝 昨日（${yStr}）の日報を自動作成しました`);
+      } catch (err) {
+        console.warn('日報自動生成スキップ:', err.message);
       }
     }
 
@@ -474,13 +551,13 @@ ${memoText}`;
         }
 
         const card = document.createElement('div');
-        card.className = 'memo-card';
+        card.className = 'memo-card' + (memo._pending ? ' pending' : '') + (memo._failed ? ' failed' : '');
 
         if (memo.image_url) {
           const img = document.createElement('img');
           img.src = memo.image_url;
           img.loading = 'lazy';
-          img.addEventListener('click', () => window.open(memo.image_url, '_blank'));
+          img.addEventListener('click', () => { if (!memo._pending) window.open(memo.image_url, '_blank'); });
           card.appendChild(img);
         }
 
@@ -494,23 +571,30 @@ ${memoText}`;
         meta.className = 'memo-meta';
         const typeMap = { voice: '🎤 音声', image: '📷 OCR', photo: '🖼️ 写真', text: '📝 テキスト' };
         const typeLabel = typeMap[memo.type] || '📝 メモ';
-        meta.innerHTML = `<span class="badge">${typeLabel}</span><span>${timeStr}</span>`;
+        const statusMark = memo._pending ? '⏳保存中' : memo._failed ? '⚠️失敗' : '';
+        meta.innerHTML = `<span class="badge">${typeLabel}</span><span>${statusMark} ${timeStr}</span>`;
 
-        const delBtn = document.createElement('button');
-        delBtn.className = 'delete-btn';
-        delBtn.textContent = '🗑️';
-        delBtn.title = '削除';
-        delBtn.addEventListener('click', async () => {
-          if (!confirm('このメモを削除しますか？')) return;
-          try {
-            await API.deleteMemo(memo.id);
+        if (!memo._pending) {
+          const delBtn = document.createElement('button');
+          delBtn.className = 'delete-btn';
+          delBtn.textContent = '🗑️';
+          delBtn.title = '削除';
+          delBtn.addEventListener('click', async () => {
+            if (!confirm('このメモを削除しますか？')) return;
+            // 削除も即座に画面から消して裏で削除
+            const backup = [...allMemos];
             allMemos = allMemos.filter(m => m.id !== memo.id);
             renderMemos(searchInputEl.value);
-          } catch (err) {
-            alert('削除に失敗しました: ' + err.message);
-          }
-        });
-        meta.appendChild(delBtn);
+            try {
+              if (!memo._failed) await API.deleteMemo(memo.id);
+            } catch (err) {
+              allMemos = backup;
+              renderMemos(searchInputEl.value);
+              alert('削除に失敗しました: ' + err.message);
+            }
+          });
+          meta.appendChild(delBtn);
+        }
 
         card.appendChild(meta);
         memoListEl.appendChild(card);
@@ -521,30 +605,46 @@ ${memoText}`;
       memoListEl.scrollTop = memoListEl.scrollHeight;
     }
 
-    // テキスト・音声メモ送信
-    async function handleSendText() {
+    // テキスト・音声メモ送信（即座に表示して裏で保存）
+    function handleSendText() {
       const text = memoInputEl.value.trim();
       if (!text) return;
 
-      sendBtn.disabled = true;
+      const sendType = currentInputType;
+      currentInputType = 'text';
       memoInputEl.value = '';
       autoResizeTextarea();
 
-      try {
-        const saved = await API.saveMemo({ type: currentInputType, content: text });
-        allMemos.push(saved);
-        currentInputType = 'text';
-        renderMemos(searchInputEl.value);
-        scrollToBottom();
-      } catch (err) {
-        alert('保存に失敗しました: ' + err.message);
-        memoInputEl.value = text;
-      } finally {
-        sendBtn.disabled = false;
-      }
+      // 1. すぐに画面へ反映（ラグゼロ）
+      const tempId = 'temp_' + Date.now() + '_' + Math.random();
+      const tempMemo = {
+        id: tempId,
+        created_at: new Date().toISOString(),
+        type: sendType,
+        content: text,
+        image_url: '',
+        _pending: true
+      };
+      allMemos.push(tempMemo);
+      renderMemos(searchInputEl.value);
+      scrollToBottom();
+
+      // 2. 裏でSupabaseへ保存
+      API.saveMemo({ type: sendType, content: text })
+        .then(saved => {
+          const idx = allMemos.findIndex(m => m.id === tempId);
+          if (idx !== -1) allMemos[idx] = saved;
+          renderMemos(searchInputEl.value);
+        })
+        .catch(err => {
+          const idx = allMemos.findIndex(m => m.id === tempId);
+          if (idx !== -1) { allMemos[idx]._pending = false; allMemos[idx]._failed = true; }
+          renderMemos(searchInputEl.value);
+          showToast('⚠️ 保存に失敗しました: ' + err.message);
+        });
     }
 
-    // 写真のみ（🖼️）と 写真OCR（📷）
+    // 写真のみ（🖼️）と 写真OCR（📷）も即座に表示して裏で処理
     photoOnlyBtn.addEventListener('click', () => { pendingUseOcr = false; imageInput.click(); });
     ocrBtn.addEventListener('click', () => { pendingUseOcr = true; imageInput.click(); });
 
@@ -553,31 +653,45 @@ ${memoText}`;
       if (!file) return;
       imageInput.value = '';
 
+      const useOcr = pendingUseOcr;
       const caption = memoInputEl.value.trim();
       memoInputEl.value = '';
       autoResizeTextarea();
 
-      const loadingEl = document.createElement('div');
-      loadingEl.className = 'status-bar';
-      loadingEl.textContent = pendingUseOcr ? '📷 画像アップロード＆OCR解析中...' : '🖼️ 写真をアップロード中...';
-      memoListEl.appendChild(loadingEl);
+      // 1. すぐにローカルプレビューで画面に表示
+      const previewUrl = URL.createObjectURL(file);
+      const tempId = 'temp_' + Date.now() + '_' + Math.random();
+      allMemos.push({
+        id: tempId,
+        created_at: new Date().toISOString(),
+        type: useOcr ? 'image' : 'photo',
+        content: caption || (useOcr ? '（OCR解析中...）' : ''),
+        image_url: previewUrl,
+        _pending: true
+      });
+      renderMemos(searchInputEl.value);
       scrollToBottom();
 
+      // 2. 裏でリサイズ・アップロード・OCR・DB保存
       try {
         const { blob, base64 } = await resizeImage(file, 1280, 0.78);
         const saved = await API.saveMemo({
           type: 'image',
           content: caption,
           imageBlob: blob,
-          useOcr: pendingUseOcr,
+          useOcr,
           base64
         });
-        allMemos.push(saved);
+        const idx = allMemos.findIndex(m => m.id === tempId);
+        if (idx !== -1) allMemos[idx] = saved;
+        URL.revokeObjectURL(previewUrl);
         renderMemos(searchInputEl.value);
         scrollToBottom();
       } catch (err) {
-        loadingEl.remove();
-        alert('画像処理に失敗しました: ' + err.message);
+        const idx = allMemos.findIndex(m => m.id === tempId);
+        if (idx !== -1) { allMemos[idx]._pending = false; allMemos[idx]._failed = true; }
+        renderMemos(searchInputEl.value);
+        showToast('⚠️ 画像保存に失敗: ' + err.message);
       }
     });
 
@@ -593,9 +707,7 @@ ${memoText}`;
             canvas.height = img.height * scale;
             canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
             const dataUrl = canvas.toDataURL('image/jpeg', quality);
-            canvas.toBlob((blob) => {
-              resolve({ blob, base64: dataUrl.split(',')[1] });
-            }, 'image/jpeg', quality);
+            canvas.toBlob((blob) => resolve({ blob, base64: dataUrl.split(',')[1] }), 'image/jpeg', quality);
           };
           img.onerror = reject;
           img.src = ev.target.result;
@@ -605,41 +717,96 @@ ${memoText}`;
       });
     }
 
-    // 日報生成
-    reportBtn.addEventListener('click', async () => {
-      reportTitle.textContent = '📝 今日の日報';
-      reportBody.textContent = '今日のメモから日報を作成しています...';
-      copyReportBtn.style.display = 'none';
+    // =========================================================
+    // 日報モーダル（一覧閲覧・新規作成・コピー・削除）
+    // =========================================================
+    reportBtn.addEventListener('click', () => {
       reportModal.classList.add('open');
+      loadReports();
+    });
 
+    async function loadReports() {
+      reportListEl.innerHTML = '<div class="status-bar">日報を読み込み中...</div>';
       try {
-        const report = await API.generateDailyReport();
-        reportTitle.textContent = `📝 日報（${report.date}）`;
-        reportBody.textContent = report.content;
-        copyReportBtn.style.display = 'inline-block';
+        const reports = await API.fetchReports();
+        if (reports.length === 0) {
+          reportListEl.innerHTML = '<div class="status-bar">まだ日報がありません。「今日の日報を作成」を押してみてください。</div>';
+          return;
+        }
+        reportListEl.innerHTML = '';
+        reports.forEach(rep => {
+          const card = document.createElement('div');
+          card.className = 'report-card';
+
+          const header = document.createElement('div');
+          header.className = 'report-card-header';
+          header.innerHTML = `<span>📅 ${rep.date}</span>`;
+
+          const actions = document.createElement('div');
+          actions.style.display = 'flex';
+          actions.style.gap = '6px';
+
+          const copyBtn = document.createElement('button');
+          copyBtn.className = 'btn btn-secondary btn-sm';
+          copyBtn.textContent = '📋 コピー';
+          copyBtn.addEventListener('click', async () => {
+            await navigator.clipboard.writeText(rep.content);
+            copyBtn.textContent = '✅ コピー済';
+            setTimeout(() => copyBtn.textContent = '📋 コピー', 1500);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn btn-secondary btn-sm';
+          delBtn.textContent = '🗑️';
+          delBtn.addEventListener('click', async () => {
+            if (!confirm(`${rep.date} の日報を削除しますか？`)) return;
+            await API.deleteReport(rep.id);
+            loadReports();
+          });
+
+          actions.appendChild(copyBtn);
+          actions.appendChild(delBtn);
+          header.appendChild(actions);
+
+          const body = document.createElement('div');
+          body.className = 'report-card-body';
+          body.textContent = rep.content;
+
+          card.appendChild(header);
+          card.appendChild(body);
+          reportListEl.appendChild(card);
+        });
       } catch (err) {
-        reportBody.textContent = '日報の作成に失敗しました:\n' + err.message;
+        reportListEl.innerHTML = `<div class="status-bar">読み込み失敗: ${err.message}</div>`;
       }
-    });
+    }
 
-    copyReportBtn.addEventListener('click', async () => {
+    createTodayReportBtn.addEventListener('click', async () => {
+      const todayStr = formatDateYMD(new Date());
+      createTodayReportBtn.disabled = true;
+      createTodayReportBtn.textContent = '⏳ 今日の日報を作成中...';
       try {
-        await navigator.clipboard.writeText(reportBody.textContent);
-        const orig = copyReportBtn.textContent;
-        copyReportBtn.textContent = '✅ コピーしました';
-        setTimeout(() => copyReportBtn.textContent = orig, 1500);
-      } catch {
-        alert('コピーに失敗しました');
+        await API.generateReportForDate(todayStr);
+        showToast('✅ 今日の日報を作成しました');
+        await loadReports();
+      } catch (err) {
+        alert('日報の作成に失敗しました:\n' + err.message);
+      } finally {
+        createTodayReportBtn.disabled = false;
+        createTodayReportBtn.textContent = '✨ 今日の日報を作成';
       }
     });
 
+    // =========================================================
     // 設定モーダル
+    // =========================================================
     function openSettings() {
       const cfg = getConfig();
       document.getElementById('cfgSupabaseUrl').value = cfg.supabaseUrl || '';
       document.getElementById('cfgSupabaseKey').value = cfg.supabaseKey || '';
       document.getElementById('cfgGeminiKey').value = cfg.geminiKey || '';
       document.getElementById('cfgGeminiModel').value = cfg.geminiModel || 'gemini-3.5-flash-lite';
+      document.getElementById('cfgAutoReport').checked = cfg.autoReport !== false;
       settingsModal.classList.add('open');
     }
     settingsBtn.addEventListener('click', openSettings);
@@ -648,31 +815,24 @@ ${memoText}`;
         supabaseUrl: document.getElementById('cfgSupabaseUrl').value.trim(),
         supabaseKey: document.getElementById('cfgSupabaseKey').value.trim(),
         geminiKey: document.getElementById('cfgGeminiKey').value.trim(),
-        geminiModel: document.getElementById('cfgGeminiModel').value
+        geminiModel: document.getElementById('cfgGeminiModel').value,
+        autoReport: document.getElementById('cfgAutoReport').checked
       });
       settingsModal.classList.remove('open');
       if (initSupabase()) loadMemos();
     });
 
-    // モーダル閉じる処理
     document.querySelectorAll('.close-modal').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.getElementById(btn.dataset.target).classList.remove('open');
-      });
+      btn.addEventListener('click', () => document.getElementById(btn.dataset.target).classList.remove('open'));
     });
     [reportModal, settingsModal].forEach(modal => {
-      modal.addEventListener('click', (e) => {
-        if (e.target === modal) modal.classList.remove('open');
-      });
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
     });
 
     // 音声リアルタイム文字起こし
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     micBtn.addEventListener('click', () => {
-      if (!SpeechRecognition) {
-        alert('このブラウザは音声認識に対応していません（Safariでお試しください）。');
-        return;
-      }
+      if (!SpeechRecognition) { alert('このブラウザは音声認識に対応していません（Safariでお試しください）。'); return; }
       if (isRecording) { recognition.stop(); return; }
 
       recognition = new SpeechRecognition();
@@ -681,7 +841,6 @@ ${memoText}`;
       recognition.continuous = false;
 
       const baseText = memoInputEl.value ? memoInputEl.value + ' ' : '';
-
       recognition.onstart = () => { isRecording = true; currentInputType = 'voice'; micBtn.classList.add('recording'); };
       recognition.onresult = (event) => {
         let transcript = '';
@@ -691,7 +850,6 @@ ${memoText}`;
       };
       recognition.onerror = (event) => alert('音声認識エラー: ' + event.error);
       recognition.onend = () => { isRecording = false; micBtn.classList.remove('recording'); };
-
       recognition.start();
     });
 
